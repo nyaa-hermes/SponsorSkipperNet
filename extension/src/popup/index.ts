@@ -17,6 +17,8 @@ import type {
 import {
   addEnabledSite,
   buildMatchPatternsForHostnames,
+  buildPermissionOrigins,
+  DEFAULT_ENABLED_ROOT_DOMAINS,
   extractSupportedHostname,
   isDefaultEnabledSite,
   isSiteEnabled,
@@ -516,7 +518,7 @@ async function initPopup(): Promise<void> {
     if (!activeHostname) {
       siteDisabledCard.classList.add("hidden");
       customSiteBar.classList.add("hidden");
-      videoEmptyDesc.textContent = "Open youtube.com (or an enabled site) with a video or audio player.";
+      videoEmptyDesc.textContent = "Open an enabled site with a video or audio player.";
       return;
     }
 
@@ -545,13 +547,11 @@ async function initPopup(): Promise<void> {
         btnEnableSite.textContent = "Disabled by site";
         btnEnableSite.disabled = true;
       } else {
-        siteDisabledBadge.textContent = "Disabled by default";
-        const ytStrong = document.createElement("strong");
-        ytStrong.textContent = "youtube.com";
+        siteDisabledBadge.textContent = "Site disabled";
         siteDisabledDesc.replaceChildren(
-          document.createTextNode("SponsorSkipperNet is enabled by default only on "),
-          ytStrong,
-          document.createTextNode(". Other websites are disabled until you opt in.")
+          document.createTextNode(
+            "SponsorSkipperNet stays off on every site until you enable it here. Enabling asks the browser for access to this site only."
+          )
         );
         siteDisabledReason.textContent = "";
         siteDisabledReason.classList.add("hidden");
@@ -606,7 +606,7 @@ async function initPopup(): Promise<void> {
     btnConfirmEnable.disabled = true;
     btnEnableSite.disabled = true;
     try {
-      const origins = buildMatchPatternsForHostnames([hostname]);
+      const origins = buildPermissionOrigins(hostname);
       if (origins.length > 0 && chrome.permissions?.request) {
         const granted = await chrome.permissions.request({ origins });
         if (!granted) {
@@ -636,23 +636,27 @@ async function initPopup(): Promise<void> {
   function renderEnabledSitesList(enabledSites: readonly string[]): void {
     enabledSitesList.replaceChildren();
 
-    const defaultRow = document.createElement("div");
-    defaultRow.className = "site-list-row";
+    // Nothing is enabled out of the box; the row only appears if a build ships
+    // default-enabled roots (kept generic so a fork can re-enable one).
+    for (const root of DEFAULT_ENABLED_ROOT_DOMAINS) {
+      const defaultRow = document.createElement("div");
+      defaultRow.className = "site-list-row";
 
-    const defaultInfo = document.createElement("div");
-    defaultInfo.className = "site-list-info";
+      const defaultInfo = document.createElement("div");
+      defaultInfo.className = "site-list-info";
 
-    const defaultHost = document.createElement("span");
-    defaultHost.className = "site-list-host";
-    defaultHost.textContent = "youtube.com";
+      const defaultHost = document.createElement("span");
+      defaultHost.className = "site-list-host";
+      defaultHost.textContent = root;
 
-    const defaultPill = document.createElement("span");
-    defaultPill.className = "default-site-pill";
-    defaultPill.textContent = "Default";
+      const defaultPill = document.createElement("span");
+      defaultPill.className = "default-site-pill";
+      defaultPill.textContent = "Default";
 
-    defaultInfo.append(defaultHost, defaultPill);
-    defaultRow.append(defaultInfo);
-    enabledSitesList.appendChild(defaultRow);
+      defaultInfo.append(defaultHost, defaultPill);
+      defaultRow.append(defaultInfo);
+      enabledSitesList.appendChild(defaultRow);
+    }
 
     for (const host of enabledSites) {
       const row = document.createElement("div");

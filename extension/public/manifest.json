@@ -27,10 +27,6 @@
     "offscreen",
     "scripting"
   ],
-  "host_permissions": [
-    "*://*.youtube.com/*",
-    "*://*.googlevideo.com/*"
-  ],
   "optional_host_permissions": [
     "http://*/*",
     "https://*/*"
@@ -41,23 +37,5 @@
   "background": {
     "service_worker": "background.js",
     "type": "module"
-  },
-  "content_scripts": [
-    {
-      "matches": [
-        "*://*.youtube.com/*"
-      ],
-      "js": ["injected.js"],
-      "world": "MAIN",
-      "run_at": "document_start"
-    },
-    {
-      "matches": [
-        "*://*.youtube.com/*"
-      ],
-      "js": ["content.js"],
-      "css": ["content.css"],
-      "run_at": "document_start"
-    }
-  ]
+  }
 }

@@ -1,12 +1,12 @@
 /**
  * Site access policy for SponsorSkipperNet.
  *
- * Only `youtube.com` (and its subdomains) is enabled by default.
- * All other websites are disabled until the user explicitly opts in,
- * and opted-in hostnames are persisted in `ExtensionSettings.enabledSites`.
+ * No website is enabled by default: every site, YouTube included, stays
+ * disabled until the user explicitly opts in from the popup, and opted-in
+ * hostnames are persisted in `ExtensionSettings.enabledSites`.
  */
 
-export const DEFAULT_ENABLED_ROOT_DOMAINS = ["youtube.com"] as const;
+export const DEFAULT_ENABLED_ROOT_DOMAINS = [] as const;
 
 export function normalizeHostname(raw: string | null | undefined): string {
   if (typeof raw !== "string") return "";
@@ -66,6 +66,25 @@ export function isSiteEnabled(
     }
   }
   return false;
+}
+
+/** Extra origins a root domain needs beyond its own match patterns: video CDNs the
+ *  extension actually fetches bytes from. Kept out of the manifest's static permissions
+ *  so nothing is granted until the user opts that site in. */
+const COMPANION_ORIGINS: Record<string, readonly string[]> = {
+  "youtube.com": ["*://*.googlevideo.com/*"],
+};
+
+export function buildPermissionOrigins(hostname: string): string[] {
+  const host = normalizeHostname(hostname);
+  const origins = buildMatchPatternsForHostnames([host]);
+  if (!host) return origins;
+  for (const [root, extra] of Object.entries(COMPANION_ORIGINS)) {
+    if (host === root || host.endsWith(`.${root}`)) {
+      origins.push(...extra);
+    }
+  }
+  return origins;
 }
 
 export function addEnabledSite(

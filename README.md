@@ -48,7 +48,7 @@ See [MODEL_CARD.md](MODEL_CARD.md) for full benchmarks, per-category metrics, ar
 
 ## Site Compatibility & Compliance
 
-The browser extension is built primarily for **YouTube**, and only YouTube is enabled by default (all other websites are disabled until you explicitly opt in from the popup).
+No site is enabled by default — including YouTube. Every site stays disabled until you opt in from the popup, which asks the browser for access to that site only.
 
 Because SponsorSkipperNet detects segments purely from audio, it does not bind to a single platform. Instead, it uses a **heuristic audio-capture and progress-bar discovery pipeline**, which allows it to work on most streaming websites that play media with standard HTML5 `<video>` / `<audio>` elements (such as Vimeo, online courses, and podcasts) once enabled.
 

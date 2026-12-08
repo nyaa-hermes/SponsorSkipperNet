@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   addEnabledSite,
   buildMatchPatternsForHostnames,
+  buildPermissionOrigins,
+  DEFAULT_ENABLED_ROOT_DOMAINS,
   extractSupportedHostname,
   isDefaultEnabledSite,
   isSiteEnabled,
@@ -28,21 +30,19 @@ describe("site-access", () => {
     expect(extractSupportedHostname("not-a-url")).toBeNull();
   });
 
-  it("enables only youtube.com and its subdomains by default", () => {
-    expect(isDefaultEnabledSite("youtube.com")).toBe(true);
-    expect(isDefaultEnabledSite("www.youtube.com")).toBe(true);
-    expect(isDefaultEnabledSite("m.youtube.com")).toBe(true);
-    expect(isDefaultEnabledSite("music.youtube.com")).toBe(true);
+  it("enables nothing by default, youtube.com included", () => {
+    expect(DEFAULT_ENABLED_ROOT_DOMAINS).toEqual([]);
 
+    expect(isDefaultEnabledSite("youtube.com")).toBe(false);
+    expect(isDefaultEnabledSite("www.youtube.com")).toBe(false);
+    expect(isDefaultEnabledSite("m.youtube.com")).toBe(false);
+    expect(isDefaultEnabledSite("music.youtube.com")).toBe(false);
     expect(isDefaultEnabledSite("vimeo.com")).toBe(false);
-    expect(isDefaultEnabledSite("www.twitch.tv")).toBe(false);
-    expect(isDefaultEnabledSite("notyoutube.com")).toBe(false);
-    expect(isDefaultEnabledSite("evil-youtube.com")).toBe(false);
-    expect(isDefaultEnabledSite("youtube.com.evil.org")).toBe(false);
   });
 
   it("evaluates per-site enablement against persisted enabledSites", () => {
-    expect(isSiteEnabled("www.youtube.com", [])).toBe(true);
+    expect(isSiteEnabled("www.youtube.com", [])).toBe(false);
+    expect(isSiteEnabled("www.youtube.com", ["www.youtube.com"])).toBe(true);
     expect(isSiteEnabled("vimeo.com", [])).toBe(false);
     expect(isSiteEnabled("vimeo.com", ["vimeo.com"])).toBe(true);
     expect(isSiteEnabled("VIMEO.COM.", ["vimeo.com"])).toBe(true);
@@ -56,19 +56,36 @@ describe("site-access", () => {
     const addedMore = addEnabledSite(added, "courses.example.org");
     expect(addedMore).toEqual(["courses.example.org", "www.vimeo.com"]);
 
-    // Default-enabled YouTube hosts are not redundantly stored
-    expect(addEnabledSite(addedMore, "www.youtube.com")).toEqual(addedMore);
+    // With no default-enabled roots, youtube.com is an ordinary opt-in host
+    const withYouTube = addEnabledSite(addedMore, "www.youtube.com");
+    expect(withYouTube).toEqual(["courses.example.org", "www.vimeo.com", "www.youtube.com"]);
     expect(
       sanitizeEnabledSites(["youtube.com", "m.youtube.com", "VIMEO.COM", "vimeo.com", "bad/host", 123])
-    ).toEqual(["vimeo.com"]);
+    ).toEqual(["m.youtube.com", "vimeo.com", "youtube.com"]);
 
     expect(removeEnabledSite(addedMore, "WWW.VIMEO.COM")).toEqual(["courses.example.org"]);
+  });
+
+  it("builds permission origins including companion video CDNs", () => {
+    expect(buildPermissionOrigins("www.youtube.com")).toEqual([
+      "http://www.youtube.com/*",
+      "https://www.youtube.com/*",
+      "*://*.googlevideo.com/*",
+    ]);
+    expect(buildPermissionOrigins("YOUTUBE.COM")).toContain("*://*.googlevideo.com/*");
+    expect(buildPermissionOrigins("vimeo.com")).toEqual([
+      "http://vimeo.com/*",
+      "https://vimeo.com/*",
+    ]);
+    expect(buildPermissionOrigins("")).toEqual([]);
   });
 
   it("builds valid MV3 match patterns for custom hostnames", () => {
     expect(buildMatchPatternsForHostnames(["vimeo.com", "www.youtube.com", "[::1]"])).toEqual([
       "http://vimeo.com/*",
       "https://vimeo.com/*",
+      "http://www.youtube.com/*",
+      "https://www.youtube.com/*",
     ]);
   });
 });
@@ -102,12 +119,12 @@ describe("enabledSites storage persistence", () => {
 
     await saveSettings({ enabledSites: ["Vimeo.com", "www.youtube.com", "twitch.tv"] });
     const reloaded = await loadSettings();
-    expect(reloaded.enabledSites).toEqual(["twitch.tv", "vimeo.com"]);
+    expect(reloaded.enabledSites).toEqual(["twitch.tv", "vimeo.com", "www.youtube.com"]);
 
     // Saving an unrelated setting must keep enabledSites persisted
     await saveSettings({ sponsorThreshold: 0.9 });
     const afterOtherSave = await loadSettings();
     expect(afterOtherSave.sponsorThreshold).toBe(0.9);
-    expect(afterOtherSave.enabledSites).toEqual(["twitch.tv", "vimeo.com"]);
+    expect(afterOtherSave.enabledSites).toEqual(["twitch.tv", "vimeo.com", "www.youtube.com"]);
   });
 });
