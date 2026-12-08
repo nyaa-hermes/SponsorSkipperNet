@@ -78,30 +78,6 @@ cd extension && pnpm install && pnpm build
 
 </details>
 
-## 网站识别与策略声明
-
-网站可以通过 `window` 上的全局变量检测插件状态，或声明不推荐 / 禁用策略：
-
-- **识别插件**：插件在页面运行时会设置 `window.__SPONSOR_SKIPPER_NET__`（`{ active: true, version }`）。
-- **不推荐使用（用户尝试启用时弹出黄色风险提示）**：
-  ```js
-  window.__SPONSOR_SKIPPER_NET_POLICY__ = "warn";
-  // 或附带自定义说明：
-  window.__SPONSOR_SKIPPER_NET_POLICY__ = {
-    mode: "warn",
-    reason: "可选的提示原因",
-  };
-  ```
-- **禁用插件（拒绝在当前站点启用）**：
-  ```js
-  window.__SPONSOR_SKIPPER_NET_POLICY__ = "disable";
-  // 或附带自定义说明：
-  window.__SPONSOR_SKIPPER_NET_POLICY__ = {
-    mode: "disable",
-    reason: "可选的提示原因",
-  };
-  ```
-
 ## 文档
 
 - [MODEL_CARD.md](MODEL_CARD.md)：模型详情、完整评测指标与局限性

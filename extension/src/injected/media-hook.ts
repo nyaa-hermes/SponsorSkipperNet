@@ -9,9 +9,6 @@
  */
 
 import { MEDIA_HOOK_CHANNEL } from "../shared/messages";
-import { EXTENSION_GLOBAL_KEY } from "../shared/site-policy";
-
-declare const __SSN_EXTENSION_VERSION__: string | undefined;
 
 export { MEDIA_HOOK_CHANNEL };
 
@@ -159,22 +156,6 @@ function installMainWorldMediaHook(): void {
   const win = window as unknown as Record<string, unknown>;
   if (win.__ssnMediaHookInstalled) return;
   win.__ssnMediaHookInstalled = true;
-
-  try {
-    const version =
-      typeof __SSN_EXTENSION_VERSION__ === "string" ? __SSN_EXTENSION_VERSION__ : "1.3.1";
-    const marker = Object.freeze({ active: true, version });
-    if (!(EXTENSION_GLOBAL_KEY in win)) {
-      Object.defineProperty(win, EXTENSION_GLOBAL_KEY, {
-        value: marker,
-        writable: false,
-        configurable: false,
-        enumerable: true,
-      });
-    }
-  } catch {
-    // Ignore if the page already defined a non-configurable global property
-  }
 
   // 1. Hook MediaSource / ManagedMediaSource / SourceBuffer to capture MSE audio passively
   const sbMetaMap = new WeakMap<SourceBuffer, { id: number; mimeType: string; isAudio: boolean }>();

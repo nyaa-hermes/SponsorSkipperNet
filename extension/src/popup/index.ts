@@ -25,13 +25,6 @@ import {
   removeEnabledSite,
 } from "../shared/site-access";
 import {
-  DEFAULT_SITE_POLICY,
-  parseSitePolicy,
-  readSitePolicyGlobalInPage,
-  SITE_POLICY_GLOBAL_KEY,
-  type SitePolicy,
-} from "../shared/site-policy";
-import {
   clearCustomSponsorHead,
   createEmptyLocalStats,
   loadSettings,
@@ -102,23 +95,6 @@ async function sendRuntimeMessage<T>(payload: unknown): Promise<T | null> {
 async function getActiveTab(): Promise<chrome.tabs.Tab | null> {
   const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
   return tabs[0] ?? null;
-}
-
-async function probeActiveTabSitePolicy(tabId: number | null): Promise<SitePolicy> {
-  if (tabId === null || !chrome.scripting?.executeScript) {
-    return DEFAULT_SITE_POLICY;
-  }
-  try {
-    const results = await chrome.scripting.executeScript({
-      target: { tabId },
-      world: "MAIN",
-      func: readSitePolicyGlobalInPage,
-      args: [SITE_POLICY_GLOBAL_KEY],
-    });
-    return parseSitePolicy(results?.[0]?.result);
-  } catch {
-    return DEFAULT_SITE_POLICY;
-  }
 }
 
 async function sendToTab(
@@ -206,18 +182,13 @@ async function initPopup(): Promise<void> {
   const siteDisabledBadge = byId<HTMLElement>("site-disabled-badge");
   const siteDisabledHost = byId<HTMLElement>("site-disabled-host");
   const siteDisabledDesc = byId<HTMLElement>("site-disabled-desc");
-  const siteDisabledReason = byId<HTMLElement>("site-disabled-reason");
   const btnEnableSite = byId<HTMLButtonElement>("btn-enable-site");
   const customSiteBar = byId<HTMLElement>("custom-site-bar");
   const customSiteHost = byId<HTMLElement>("custom-site-host");
   const btnDisableSite = byId<HTMLButtonElement>("btn-disable-site");
   const siteConfirmModal = byId<HTMLElement>("site-confirm-modal");
-  const siteConfirmCard = byId<HTMLElement>("site-confirm-card");
   const siteConfirmBadge = byId<HTMLElement>("site-confirm-badge");
   const siteConfirmTitle = byId<HTMLElement>("site-confirm-title");
-  const siteConfirmWarnBox = byId<HTMLElement>("site-confirm-warn-box");
-  const siteConfirmWarnLead = byId<HTMLElement>("site-confirm-warn-lead");
-  const siteConfirmWarnReason = byId<HTMLElement>("site-confirm-warn-reason");
   const siteConfirmBody = byId<HTMLElement>("site-confirm-body");
   const btnConfirmCancel = byId<HTMLButtonElement>("btn-confirm-cancel");
   const btnConfirmEnable = byId<HTMLButtonElement>("btn-confirm-enable");
@@ -293,7 +264,6 @@ async function initPopup(): Promise<void> {
 
   let activeTabId: number | null = null;
   let activeHostname: string | null = null;
-  let activeSitePolicy: SitePolicy = DEFAULT_SITE_POLICY;
   let pendingEnableHostname: string | null = null;
   let currentSettings: ExtensionSettings = DEFAULT_SETTINGS;
   let lastStatus: AnalysisStatus | null = null;
@@ -463,47 +433,21 @@ async function initPopup(): Promise<void> {
     return !isDefaultEnabledSite(activeHostname) && isSiteEnabled(activeHostname, currentSettings.enabledSites);
   }
 
-  function openSiteConfirmModal(hostname: string, policy: SitePolicy): void {
+  function openSiteConfirmModal(hostname: string): void {
     pendingEnableHostname = hostname;
-    const isSiteWarn = policy.level === "warn";
 
-    siteConfirmCard.classList.toggle("is-site-warn", isSiteWarn);
-    siteConfirmBadge.classList.toggle("is-site-warn", isSiteWarn);
+    siteConfirmBadge.textContent = "Untested Website";
+    siteConfirmTitle.textContent = "Enable on this website?";
 
-    if (isSiteWarn) {
-      siteConfirmBadge.textContent = "⚠ Not Recommended by Site";
-      siteConfirmTitle.textContent = "This site does not recommend SponsorSkipperNet";
-      siteConfirmWarnLead.textContent = `${hostname} recommends not using SponsorSkipperNet on this page.`;
-      if (policy.reason) {
-        siteConfirmWarnReason.textContent = policy.reason;
-        siteConfirmWarnReason.classList.remove("hidden");
-      } else {
-        siteConfirmWarnReason.textContent = "";
-        siteConfirmWarnReason.classList.add("hidden");
-      }
-      siteConfirmWarnBox.classList.remove("hidden");
-      siteConfirmBody.replaceChildren(
-        document.createTextNode(
-          "Enabling SponsorSkipperNet here may interfere with playback or site features. Continue only if you still want to enable it."
-        )
-      );
-    } else {
-      siteConfirmBadge.textContent = "Untested Website";
-      siteConfirmTitle.textContent = "Enable on this website?";
-      siteConfirmWarnBox.classList.add("hidden");
-      siteConfirmWarnReason.textContent = "";
-      siteConfirmWarnReason.classList.add("hidden");
-
-      const hostStrong = document.createElement("strong");
-      hostStrong.textContent = hostname;
-      siteConfirmBody.replaceChildren(
-        document.createTextNode("SponsorSkipperNet has not been tested on "),
-        hostStrong,
-        document.createTextNode(
-          ". While it may work on standard HTML5 players, it could fail to detect segments, misfire, or interfere with playback. Use at your own risk."
-        )
-      );
-    }
+    const hostStrong = document.createElement("strong");
+    hostStrong.textContent = hostname;
+    siteConfirmBody.replaceChildren(
+      document.createTextNode("SponsorSkipperNet has not been tested on "),
+      hostStrong,
+      document.createTextNode(
+        ". While it may work on standard HTML5 players, it could fail to detect segments, misfire, or interfere with playback. Use at your own risk."
+      )
+    );
 
     siteConfirmModal.classList.remove("hidden");
     btnConfirmCancel.focus();
@@ -523,41 +467,18 @@ async function initPopup(): Promise<void> {
     }
 
     if (isActiveSiteDisabled()) {
-      const isBlockedBySite = activeSitePolicy.level === "disable";
       siteDisabledHost.textContent = activeHostname;
       siteDisabledHost.title = activeHostname;
-      siteDisabledCard.classList.toggle("is-site-blocked", isBlockedBySite);
-      siteDisabledBadge.classList.toggle("is-blocked", isBlockedBySite);
-
-      if (isBlockedBySite) {
-        siteDisabledBadge.textContent = "Disabled by site";
-        const hostStrong = document.createElement("strong");
-        hostStrong.textContent = activeHostname;
-        siteDisabledDesc.replaceChildren(
-          hostStrong,
-          document.createTextNode(" has disabled SponsorSkipperNet on this page.")
-        );
-        if (activeSitePolicy.reason) {
-          siteDisabledReason.textContent = activeSitePolicy.reason;
-          siteDisabledReason.classList.remove("hidden");
-        } else {
-          siteDisabledReason.textContent = "";
-          siteDisabledReason.classList.add("hidden");
-        }
-        btnEnableSite.textContent = "Disabled by site";
-        btnEnableSite.disabled = true;
-      } else {
-        siteDisabledBadge.textContent = "Site disabled";
-        siteDisabledDesc.replaceChildren(
-          document.createTextNode(
-            "SponsorSkipperNet stays off on every site until you enable it here. Enabling asks the browser for access to this site only."
-          )
-        );
-        siteDisabledReason.textContent = "";
-        siteDisabledReason.classList.add("hidden");
-        btnEnableSite.textContent = `Enable on ${activeHostname}`;
-        btnEnableSite.disabled = false;
-      }
+      siteDisabledCard.classList.remove("is-site-blocked");
+      siteDisabledBadge.classList.remove("is-blocked");
+      siteDisabledBadge.textContent = "Site disabled";
+      siteDisabledDesc.replaceChildren(
+        document.createTextNode(
+          "SponsorSkipperNet stays off on every site until you enable it here. Enabling asks the browser for access to this site only."
+        )
+      );
+      btnEnableSite.textContent = `Enable on ${activeHostname}`;
+      btnEnableSite.disabled = false;
 
       siteDisabledCard.classList.remove("hidden");
       customSiteBar.classList.add("hidden");
@@ -591,7 +512,6 @@ async function initPopup(): Promise<void> {
     renderEnabledSitesList(currentSettings.enabledSites);
     if (activeHostname === hostname) {
       lastStatus = null;
-      activeSitePolicy = await probeActiveTabSitePolicy(activeTabId);
     }
     renderSiteAccessUI();
     if (!isActiveSiteDisabled()) {
@@ -1140,16 +1060,9 @@ async function initPopup(): Promise<void> {
     if (!activeHostname || !isActiveSiteDisabled()) return;
     btnEnableSite.disabled = true;
     try {
-      activeSitePolicy = await probeActiveTabSitePolicy(activeTabId);
-      renderSiteAccessUI();
-      if (activeSitePolicy.level === "disable") {
-        return;
-      }
-      openSiteConfirmModal(activeHostname, activeSitePolicy);
+      openSiteConfirmModal(activeHostname);
     } finally {
-      if (activeSitePolicy.level !== "disable") {
-        btnEnableSite.disabled = false;
-      }
+      btnEnableSite.disabled = false;
     }
   });
 
@@ -1293,9 +1206,6 @@ async function initPopup(): Promise<void> {
 
   currentSettings = await loadSettings();
   populateSettingsForm(currentSettings);
-  if (activeHostname && isActiveSiteDisabled()) {
-    activeSitePolicy = await probeActiveTabSitePolicy(activeTabId);
-  }
   renderSiteAccessUI();
 
   await Promise.all([refreshActiveTabStatus(), refreshUsageStats(), refreshModelInfo()]);

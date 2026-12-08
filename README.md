@@ -57,7 +57,6 @@ Because SponsorSkipperNet detects segments purely from audio, it does not bind t
 >
 > For platforms with stricter legal and anti-tampering enforcement (such as Youku or Bilibili), **please do not use this extension even if the generic heuristic happens to work**, so as to avoid potential legal/ToS issues and account risk-control penalties.
 
-For compliance and to respect site owners' wishes, website developers who do not want SponsorSkipperNet used on their site can declare a global policy variable to prevent activation or display a risk warning before enabling (see [Website Detection & Policy](#website-detection--policy) below).
 
 ## Quick Start
 
@@ -97,30 +96,6 @@ Temporary Add-on** -> pick `dist-firefox/manifest.json`. Requires Firefox 140+
 (Manifest V3 `world: "MAIN"` content scripts land in 128; the Gecko data
 consent block needs 140).
 
-
-## Website Detection & Policy
-
-Websites can detect SponsorSkipperNet and declare a site-level policy using global variables on `window`:
-
-- **Detect extension**: when SponsorSkipperNet is active on a page, `window.__SPONSOR_SKIPPER_NET__` is set to `{ active: true, version }`.
-- **Not recommended (yellow risk warning when enabling)**:
-  ```js
-  window.__SPONSOR_SKIPPER_NET_POLICY__ = "warn";
-  // Or with a custom message:
-  window.__SPONSOR_SKIPPER_NET_POLICY__ = {
-    mode: "warn",
-    reason: "Optional message shown to the user",
-  };
-  ```
-- **Disable extension (block activation on your site)**:
-  ```js
-  window.__SPONSOR_SKIPPER_NET_POLICY__ = "disable";
-  // Or with a custom message:
-  window.__SPONSOR_SKIPPER_NET_POLICY__ = {
-    mode: "disable",
-    reason: "Optional message shown to the user",
-  };
-  ```
 
 ## Docs
 
