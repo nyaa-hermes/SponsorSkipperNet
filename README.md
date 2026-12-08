@@ -58,6 +58,16 @@ Because SponsorSkipperNet detects segments purely from audio, it does not bind t
 > For platforms with stricter legal and anti-tampering enforcement (such as Youku or Bilibili), **please do not use this extension even if the generic heuristic happens to work**, so as to avoid potential legal/ToS issues and account risk-control penalties.
 
 
+## Detection Surface
+
+`window.__SPONSOR_SKIPPER_NET__` and the site-policy protocol are gone: a page can no longer
+read a marker or block activation. One observable trace survives on purpose — the hook injected
+into the page's MAIN world forwards media events over `window.postMessage` on the internal
+channel `SPONSOR_SKIPPER_NET_MEDIA_HOOK_V1`. A page that listens for `message` events can
+therefore infer that SponsorSkipperNet is running; it cannot learn what was detected, nor read
+any setting. That name is the wire protocol between `injected.js` and `content.js`, so renaming
+it is a deliberate breaking change rather than something a release does quietly.
+
 ## Quick Start
 
 ### Browser Extension (Chrome / Edge / Brave)

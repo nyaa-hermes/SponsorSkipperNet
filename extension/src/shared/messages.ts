@@ -11,6 +11,14 @@ import type {
   TimeRange,
 } from "./types";
 
+/**
+ * Wire name for the MAIN-world hook's `window.postMessage` channel. It is the
+ * extension's last page-observable trace on purpose: a page listening for
+ * `message` events can infer that SponsorSkipperNet runs here (nothing more —
+ * neither detections nor settings cross this channel). `injected.js` and
+ * `content.js` must agree on it, so renaming is a deliberate protocol break,
+ * not a per-release edit.
+ */
 export const MEDIA_HOOK_CHANNEL = "SPONSOR_SKIPPER_NET_MEDIA_HOOK_V1";
 export const BATTERY_PAUSE_MESSAGE = "Paused on battery power";
 
