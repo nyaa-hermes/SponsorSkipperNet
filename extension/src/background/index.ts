@@ -58,9 +58,26 @@ import type {
   SponsorSegment,
   TimeRange,
 } from "../shared/types";
+import { IS_FIREFOX } from "../shared/platform";
+import {
+  closeInferenceHost,
+  forwardToOffscreen,
+  hasOffscreenDocument,
+  isOffscreenHostUrl,
+} from "#offscreen-host";
 
-const OFFSCREEN_DOCUMENT_PATH = "offscreen.html";
 const DEFAULT_PREFETCH_MAX_BYTES = 16 * 1024 * 1024;
+
+/** A power-preference change only takes effect when the inference host is rebuilt:
+ *  Chromium pins its WebGPU adapter when the offscreen document is created. */
+async function recycleOffscreenForPowerPreference(): Promise<void> {
+  if (!(await hasOffscreenDocument())) return;
+  await closeInferenceHost();
+  const settings = await loadSettings();
+  if (settings.pauseOnBattery) {
+    void syncBatteryPauseSetting();
+  }
+}
 const CUSTOM_SITE_MAIN_SCRIPT_ID = "ssn-custom-sites-main";
 const CUSTOM_SITE_CONTENT_SCRIPT_ID = "ssn-custom-sites-content";
 const CUSTOM_SITE_SCRIPT_IDS = [CUSTOM_SITE_MAIN_SCRIPT_ID, CUSTOM_SITE_CONTENT_SCRIPT_ID];
@@ -179,7 +196,7 @@ async function syncCustomSiteScripts(explicitSites?: readonly string[]): Promise
           js: ["injected.js"],
           world: "MAIN",
           runAt: "document_start",
-          persistAcrossSessions: true,
+          ...(IS_FIREFOX ? {} : { persistAcrossSessions: true }),
         },
         {
           id: CUSTOM_SITE_CONTENT_SCRIPT_ID,
@@ -188,7 +205,7 @@ async function syncCustomSiteScripts(explicitSites?: readonly string[]): Promise
           css: ["content.css"],
           world: "ISOLATED",
           runAt: "document_start",
-          persistAcrossSessions: true,
+          ...(IS_FIREFOX ? {} : { persistAcrossSessions: true }),
         },
       ]);
     } catch (err) {
@@ -198,19 +215,12 @@ async function syncCustomSiteScripts(explicitSites?: readonly string[]): Promise
 }
 
 async function tabRespondsToSettings(tabId: number, settings: Awaited<ReturnType<typeof loadSettings>>): Promise<boolean> {
-  return new Promise((resolve) => {
-    try {
-      chrome.tabs.sendMessage(tabId, { type: "SETTINGS_UPDATED", settings }, () => {
-        if (chrome.runtime.lastError) {
-          resolve(false);
-          return;
-        }
-        resolve(true);
-      });
-    } catch {
-      resolve(false);
-    }
-  });
+  try {
+    await chrome.tabs.sendMessage(tabId, { type: "SETTINGS_UPDATED", settings });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function injectScriptsIntoTab(tabId: number): Promise<boolean> {
@@ -364,90 +374,6 @@ function enqueueCacheOp<T>(fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
-let creatingOffscreen: Promise<void> | null = null;
-
-async function hasOffscreenDocument(): Promise<boolean> {
-  const offscreenUrl = chrome.runtime.getURL(OFFSCREEN_DOCUMENT_PATH);
-
-  if (typeof chrome.runtime.getContexts === "function") {
-    const contexts = await chrome.runtime.getContexts({
-      contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT],
-      documentUrls: [offscreenUrl],
-    });
-    return contexts.length > 0;
-  }
-
-  const globalClients = (
-    globalThis as unknown as {
-      clients?: { matchAll?: () => Promise<Array<{ url: string }>> };
-    }
-  ).clients;
-  if (globalClients && typeof globalClients.matchAll === "function") {
-    const matched = await globalClients.matchAll();
-    return matched.some((c) => c.url === offscreenUrl);
-  }
-
-  return false;
-}
-
-async function ensureOffscreenDocument(): Promise<void> {
-  if (await hasOffscreenDocument()) return;
-  if (creatingOffscreen) {
-    await creatingOffscreen;
-    return;
-  }
-
-  creatingOffscreen = (async () => {
-    try {
-      const reasons = [chrome.offscreen.Reason.WORKERS];
-      if ("BATTERY_STATUS" in chrome.offscreen.Reason) {
-        reasons.push(chrome.offscreen.Reason.BATTERY_STATUS);
-      }
-      await chrome.offscreen.createDocument({
-        url: OFFSCREEN_DOCUMENT_PATH,
-        reasons,
-        justification: "Run local ONNX sponsor detection and monitor battery power when requested",
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (!msg.toLowerCase().includes("only a single offscreen document")) {
-        throw err;
-      }
-    } finally {
-      creatingOffscreen = null;
-    }
-  })();
-
-  await creatingOffscreen;
-}
-
-async function recycleOffscreenForPowerPreference(): Promise<void> {
-  if (!(await hasOffscreenDocument())) return;
-  try {
-    if (typeof chrome.offscreen?.closeDocument === "function") {
-      await chrome.offscreen.closeDocument();
-    }
-  } catch {
-    // Ignore if already closed
-  }
-  const settings = await loadSettings();
-  if (settings.pauseOnBattery) {
-    void syncBatteryPauseSetting();
-  }
-}
-
-async function forwardToOffscreen<T>(message: RuntimeRequest): Promise<T> {
-  await ensureOffscreenDocument();
-  return new Promise<T>((resolve, reject) => {
-    chrome.runtime.sendMessage({ ...message, target: "offscreen" }, (response: T) => {
-      if (chrome.runtime.lastError) {
-        reject(new Error(chrome.runtime.lastError.message || "Local inference IPC failed"));
-        return;
-      }
-      resolve(response);
-    });
-  });
-}
 
 let batteryPauseSync: Promise<void> | null = null;
 let batteryPauseBroadcast = Promise.resolve();
@@ -862,7 +788,7 @@ chrome.runtime.onMessage.addListener((message: RuntimeRequest, sender, sendRespo
       return true;
 
     case "BATTERY_PAUSE_CHANGED":
-      if (sender.url === chrome.runtime.getURL(OFFSCREEN_DOCUMENT_PATH)) {
+      if (isOffscreenHostUrl(sender.url ?? "")) {
         setBatteryPaused(message.paused);
         sendResponse({ ok: true });
       }

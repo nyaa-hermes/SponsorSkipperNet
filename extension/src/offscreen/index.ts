@@ -1186,6 +1186,12 @@ async function dispatchOffscreenMessage(msg: OffscreenMessage): Promise<unknown>
   }
 }
 
+export async function handleOffscreenRequest(
+  message: unknown
+): Promise<unknown> {
+  return dispatchOffscreenMessage(message as OffscreenMessage);
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (
     !message ||
@@ -1195,7 +1201,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return false;
   }
 
-  dispatchOffscreenMessage(message as OffscreenMessage)
+  handleOffscreenRequest(message as OffscreenMessage)
     .then((response) => sendResponse(response))
     .catch((err) => {
       const errorMsg = err instanceof Error ? err.message : String(err);

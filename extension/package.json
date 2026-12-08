@@ -6,6 +6,8 @@
   "description": "100% local offline Chromium MV3 extension to detect and skip sponsor/ad segments in any HTML5 video or audio stream via local ONNX WebGPU/WASM",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:firefox": "node scripts/build.mjs --firefox",
+    "verify:firefox": "node verify-gecko.mjs",
     "build:dev": "node scripts/build.mjs --dev",
     "watch": "node scripts/build.mjs --watch",
     "typecheck": "tsc --noEmit",

@@ -88,20 +88,13 @@ function byId<T extends HTMLElement>(id: string): T {
   return el as T;
 }
 
-function sendRuntimeMessage<T>(payload: unknown): Promise<T | null> {
-  return new Promise((resolve) => {
-    try {
-      chrome.runtime.sendMessage(payload, (response: T) => {
-        if (chrome.runtime.lastError) {
-          resolve(null);
-          return;
-        }
-        resolve(response ?? null);
-      });
-    } catch {
-      resolve(null);
-    }
-  });
+async function sendRuntimeMessage<T>(payload: unknown): Promise<T | null> {
+  try {
+    const response = await chrome.runtime.sendMessage(payload);
+    return (response ?? null) as T | null;
+  } catch {
+    return null;
+  }
 }
 
 async function getActiveTab(): Promise<chrome.tabs.Tab | null> {
@@ -131,19 +124,12 @@ async function sendToTab(
   payload: TriggerContentActionRequest
 ): Promise<boolean> {
   if (tabId === null) return false;
-  return new Promise((resolve) => {
-    try {
-      chrome.tabs.sendMessage(tabId, payload, () => {
-        if (chrome.runtime.lastError) {
-          resolve(false);
-          return;
-        }
-        resolve(true);
-      });
-    } catch {
-      resolve(false);
-    }
-  });
+  try {
+    await chrome.tabs.sendMessage(tabId, payload);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function broadcastSettingsToTabs(

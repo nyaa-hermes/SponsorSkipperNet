@@ -32,3 +32,4 @@ release-artifacts/
 *.tar.gz
 .DS_Store
 Thumbs.db
+extension/dist-firefox/

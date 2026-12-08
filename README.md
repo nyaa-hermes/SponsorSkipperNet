@@ -66,8 +66,9 @@ For compliance and to respect site owners' wishes, website developers who do not
 1. Download `sponsorskippernet-chrome-*.zip` from [GitHub Releases](../../releases) and unzip it.
 2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the extracted folder.
 
+
 <details>
-<summary>Build from source</summary>
+<summary>Build from source (Chromium)</summary>
 
 ```bash
 node scripts/sync-weights.mjs
@@ -78,6 +79,24 @@ pnpm install && pnpm build
 Load `extension/dist` in `chrome://extensions`.
 
 </details>
+
+### Firefox (Gecko)
+
+A Gecko build shares the same source. Firefox has no offscreen documents, so the
+local inference host runs inside the persistent background page instead.
+
+```bash
+node scripts/sync-weights.mjs
+cd extension
+pnpm build:firefox     # -> extension/dist-firefox
+npx web-ext lint --source-dir=dist-firefox
+```
+
+Load it temporarily via `about:debugging#/runtime/this-firefox` -> **Load
+Temporary Add-on** -> pick `dist-firefox/manifest.json`. Requires Firefox 140+
+(Manifest V3 `world: "MAIN"` content scripts land in 128; the Gecko data
+consent block needs 140).
+
 
 ## Website Detection & Policy
 

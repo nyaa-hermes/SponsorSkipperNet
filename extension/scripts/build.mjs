@@ -6,12 +6,38 @@ import * as esbuild from "esbuild";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const publicDir = path.join(rootDir, "public");
-const distDir = path.join(rootDir, "dist");
+const firefox = process.argv.includes("--firefox");
+const distDir = path.join(rootDir, firefox ? "dist-firefox" : "dist");
 const ortDistDir = path.join(rootDir, "node_modules/onnxruntime-web/dist");
 
 const watch = process.argv.includes("--watch");
 const devMode = watch || process.argv.includes("--dev");
 const MAX_PROD_BUNDLE_BYTES = 68 * 1024 * 1024;
+const MANIFEST_FILE = firefox ? "manifest.firefox.json" : "manifest.json";
+
+/** Firefox build: `chrome.*` is a callback-only alias there; point it at the
+ *  Promise-based `browser.*` namespace so the shared source just works. The
+ *  Chromium build never gets this banner. */
+const GECKO_SHIM = firefox
+  ? "(function(){try{if(typeof browser!=='undefined'&&typeof chrome!=='undefined'){for(var k in browser){try{chrome[k]=browser[k]}catch(e){}}}}catch(e){}})();"
+  : "";
+
+/** Chromium runs inference in an offscreen document; Gecko has no such API, so
+ *  the background page itself hosts the ONNX runtime. This swaps the module
+ *  the background imports accordingly. */
+const localInferencePlugin = {
+  name: "local-inference-alias",
+  setup(build) {
+    build.onResolve({ filter: /^#offscreen-host$/ }, () => ({
+      path: path.join(
+        rootDir,
+        firefox
+          ? "src/background/offscreen-host.gecko.ts"
+          : "src/background/offscreen-host.chromium.ts"
+      ),
+    }));
+  },
+};
 
 function copyFileIfChanged(src, dest) {
   const srcStat = fs.statSync(src);
@@ -92,11 +118,19 @@ function copyOrtRuntimeAssets() {
 function copyStaticAssets() {
   fs.mkdirSync(distDir, { recursive: true });
   copyDirRecursive(publicDir, distDir);
+  if (firefox) {
+    // Ship the Gecko manifest as manifest.json; drop the Chromium one.
+    fs.copyFileSync(
+      path.join(publicDir, MANIFEST_FILE),
+      path.join(distDir, "manifest.json")
+    );
+    fs.rmSync(path.join(distDir, "manifest.firefox.json"), { force: true });
+  }
   copyOrtRuntimeAssets();
 }
 
 const manifestJson = JSON.parse(
-  fs.readFileSync(path.join(publicDir, "manifest.json"), "utf8")
+  fs.readFileSync(path.join(publicDir, MANIFEST_FILE), "utf8")
 );
 const extensionVersion =
   typeof manifestJson.version === "string" && manifestJson.version.trim()
@@ -104,6 +138,7 @@ const extensionVersion =
     : "0.0.0";
 const sharedDefine = {
   __SSN_EXTENSION_VERSION__: JSON.stringify(extensionVersion),
+  __SSN_FIREFOX__: firefox ? "true" : "false",
 };
 
 /** @type {esbuild.BuildOptions[]} */
@@ -160,6 +195,25 @@ const buildTargets = [
   },
 ];
 
+// Gecko build: retarget every bundle, inject the chrome->browser shim, and drop
+// the offscreen document (inference runs inside the background page instead).
+for (const target of buildTargets) {
+  target.plugins = [localInferencePlugin];
+  if (firefox) {
+    target.target = "firefox128";
+    target.banner = { js: GECKO_SHIM };
+    if (target.outfile.endsWith("background.js")) {
+      target.format = "iife";
+    }
+  }
+}
+if (firefox) {
+  const offscreenIdx = buildTargets.findIndex((t) =>
+    t.outfile.endsWith("offscreen.js")
+  );
+  if (offscreenIdx >= 0) buildTargets.splice(offscreenIdx, 1);
+}
+
 async function main() {
   fs.mkdirSync(distDir, { recursive: true });
   if (!devMode) {
@@ -181,6 +235,11 @@ async function main() {
     console.log("[watch] listening for changes...");
   } else {
     await Promise.all(buildTargets.map((cfg) => esbuild.build(cfg)));
+    if (firefox) {
+      fs.rmSync(path.join(distDir, "offscreen.html"), { force: true });
+      fs.rmSync(path.join(distDir, "offscreen.js"), { force: true });
+      fs.rmSync(path.join(distDir, "offscreen.js.map"), { force: true });
+    }
     const totalBytes = computeDirSize(distDir);
     const totalMb = (totalBytes / (1024 * 1024)).toFixed(2);
     console.log(

@@ -176,20 +176,13 @@ function isFatalModelErrorMessage(msg: string): boolean {
   );
 }
 
-function sendRuntimeMessage<T>(payload: unknown): Promise<T | null> {
-  return new Promise((resolve) => {
-    try {
-      chrome.runtime.sendMessage(payload, (response: T) => {
-        if (chrome.runtime.lastError) {
-          resolve(null);
-          return;
-        }
-        resolve(response ?? null);
-      });
-    } catch {
-      resolve(null);
-    }
-  });
+async function sendRuntimeMessage<T>(payload: unknown): Promise<T | null> {
+  try {
+    const response = await chrome.runtime.sendMessage(payload);
+    return (response ?? null) as T | null;
+  } catch {
+    return null;
+  }
 }
 
 function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {

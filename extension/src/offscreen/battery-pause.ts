@@ -1,4 +1,5 @@
 import { BATTERY_PAUSE_MESSAGE, type BatteryPauseChanged } from "../shared/messages";
+import { IS_FIREFOX } from "../shared/platform";
 
 interface BatteryStatus extends EventTarget {
   readonly charging: boolean;
@@ -21,6 +22,11 @@ function updateBatteryPause(): Promise<unknown> {
     batteryWork.abort(new Error(BATTERY_PAUSE_MESSAGE));
   } else if (batteryWork.signal.aborted) {
     batteryWork = new AbortController();
+  }
+  if (IS_FIREFOX) {
+    // Inference host and background router share one page in Gecko, so a runtime
+    // message would never be delivered back to the router. Report state directly.
+    return Promise.resolve({ ok: true, paused });
   }
   return chrome.runtime.sendMessage({
     type: "BATTERY_PAUSE_CHANGED",
